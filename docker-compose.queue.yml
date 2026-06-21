@@ -1,0 +1,62 @@
+# ─── Docker Compose: Queue & Worker Services ────────────────────────────────
+# Usage: docker compose -f docker-compose.yml -f docker-compose.queue.yml up
+
+services:
+  api:
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    container_name: support-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - support-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+      timeout: 5s
+
+  worker:
+    container_name: support-worker
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        ENV: ${ENV:-local}
+    command: ["sh", "./run_worker.sh"]
+    volumes:
+      - ./backend:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENV=${ENV:-local}
+      - REDIS_URL=redis://redis:6379
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=support_tickets
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    networks:
+      - support-network
+    restart: on-failure
+
+volumes:
+  redis_data:
+
+networks:
+  support-network:
+    driver: bridge

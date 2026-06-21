@@ -1,0 +1,40 @@
+# ─── Docker Compose: API Server ─────────────────────────────────────────────
+# Combined usage:
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml -f docker-compose.queue.yml up --build
+
+services:
+  api:
+    container_name: support-api
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        ENV: ${ENV:-local}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENV=${ENV:-local}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=support_tickets
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - REDIS_URL=redis://redis:6379
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: on-failure
+    networks:
+      - support-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+networks:
+  support-network:
+    driver: bridge
